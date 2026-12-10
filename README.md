@@ -4,6 +4,10 @@ A fast, native status line for [Claude Code](https://claude.com/claude-code). It
 Claude Code sends on stdin and prints one colored line. It spawns no subprocesses and makes no network calls
 (about 3 ms per render).
 
+![ccblip demo: colors turn yellow then red as usage grows, segments drop as the terminal narrows](demo/ccblip.gif)
+
+Example output:
+
 ```
 Opus 5.5 | high | 󰍛 23.4% |  main | 󰄬 workflow          󰔟 34.0% 2h14m | 󰃭 39.0% 4d15h5m
 ```
@@ -55,6 +59,12 @@ echo '{"model":"Opus 5.5","workspace":{"current_dir":"."}}' | cargo run -q
 ```
 
 Colors are the Nord constants at the top of `src/main.rs`.
+
+Regenerate the demo GIF (needs [VHS](https://github.com/charmbracelet/vhs) and a Nerd Font):
+
+```sh
+cargo build --release && vhs demo/demo.tape
+```
 
 ## License
 
