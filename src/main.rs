@@ -12,6 +12,19 @@ const CTX_C: (u8, u8, u8) = (0x5E, 0x81, 0xAC);
 const GIT_C: (u8, u8, u8) = (0xB4, 0x8E, 0xAD);
 const WF_C: (u8, u8, u8) = (0xEB, 0xCB, 0x8B);
 const SESS_C: (u8, u8, u8) = (0xA3, 0xBE, 0x8C);
+const WARN_C: (u8, u8, u8) = (0xEB, 0xCB, 0x8B);
+const CRIT_C: (u8, u8, u8) = (0xBF, 0x61, 0x6A);
+
+/// Threshold color: red from 90%, yellow from 70%, otherwise the base color.
+fn level_color(p: f64, base: (u8, u8, u8)) -> (u8, u8, u8) {
+    if p >= 90.0 {
+        CRIT_C
+    } else if p >= 70.0 {
+        WARN_C
+    } else {
+        base
+    }
+}
 
 fn paint(c: (u8, u8, u8), s: &str) -> String {
     format!("\x1b[38;2;{};{};{}m{}\x1b[0m", c.0, c.1, c.2, s)
@@ -203,13 +216,10 @@ fn usage(d: &Value, home: &Path) -> (Option<Window>, Option<Window>) {
     }
 }
 
-fn usage_seg(icon: &str, w: &Window, now: i64, c: (u8, u8, u8)) -> String {
-    let mut s = format!("{} {}", icon, pct(w.pct));
-    if let Some(r) = w.reset {
-        s.push(' ');
-        s.push_str(&fmt_remaining(r - now));
-    }
-    paint(c, &s)
+fn usage_segs(icon: &str, w: &Window, now: i64, base: (u8, u8, u8)) -> (String, Option<String>) {
+    let c = level_color(w.pct, base);
+    let main = paint(c, &format!("{} {}", icon, pct(w.pct)));
+    (main, w.reset.map(|r| paint(c, &fmt_remaining(r - now))))
 }
 
 // ---------- terminal width ----------
@@ -256,6 +266,77 @@ fn strip_ansi_width(s: &str) -> usize {
     out.width()
 }
 
+/// A status segment. Higher `prio` is dropped first when the line is too wide
+/// (0 = never dropped). `glue` joins it to the previous segment with a space
+/// instead of the ` | ` separator.
+struct Seg {
+    text: String,
+    prio: u8,
+    glue: bool,
+}
+
+fn seg(text: String, prio: u8) -> Seg {
+    Seg { text, prio, glue: false }
+}
+
+fn cost_segs(d: &Value) -> Vec<Seg> {
+    let mut out = Vec::new();
+    let Some(c) = d.get("cost") else { return out };
+    if let Some(usd) = c.get("total_cost_usd").and_then(num).filter(|v| *v > 0.0) {
+        out.push(seg(paint(SEP_C, &format!("${:.2}", usd)), 8));
+    }
+    let a = c.get("total_lines_added").and_then(num).unwrap_or(0.0) as i64;
+    let r = c.get("total_lines_removed").and_then(num).unwrap_or(0.0) as i64;
+    if a > 0 || r > 0 {
+        out.push(seg(format!("{} {}", paint(SESS_C, &format!("+{}", a)), paint(CRIT_C, &format!("-{}", r))), 8));
+    }
+    out
+}
+
+fn vim_seg(d: &Value) -> Option<Seg> {
+    let m = d.get("vim")?.get("mode")?.as_str()?.to_uppercase();
+    let c = if m == "INSERT" { SESS_C } else { MODEL_C };
+    Some(seg(paint(c, &m), 4))
+}
+
+fn join(segs: &[Seg], sep: &str) -> String {
+    let mut out = String::new();
+    for (i, s) in segs.iter().enumerate() {
+        if i > 0 {
+            out.push_str(if s.glue { " " } else { sep });
+        }
+        out.push_str(&s.text);
+    }
+    out
+}
+
+/// Drop the highest-prio segment (rightmost on ties) until the line fits `budget`.
+fn fit(left: &mut Vec<Seg>, right: &mut Vec<Seg>, sep: &str, budget: usize) {
+    loop {
+        let w = strip_ansi_width(&join(left, sep)) + strip_ansi_width(&join(right, sep)) + 2;
+        if w <= budget {
+            return;
+        }
+        // (prio, is_right, index): max picks highest prio, then right group, then rightmost.
+        let best = left
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.prio, false, i))
+            .chain(right.iter().enumerate().map(|(i, s)| (s.prio, true, i)))
+            .filter(|(p, _, _)| *p > 0)
+            .max();
+        match best {
+            Some((_, true, i)) => {
+                right.remove(i);
+            }
+            Some((_, false, i)) => {
+                left.remove(i);
+            }
+            None => return,
+        }
+    }
+}
+
 fn render(d: &Value, home: &Path, now: i64, width: Option<usize>) -> String {
     let sep = paint(SEP_C, " | ");
     let cwd: PathBuf = d
@@ -267,40 +348,49 @@ fn render(d: &Value, home: &Path, now: i64, width: Option<usize>) -> String {
         .or_else(|| std::env::current_dir().ok())
         .unwrap_or_else(|| PathBuf::from("/"));
 
-    let mut left: Vec<String> = Vec::new();
+    let mut left: Vec<Seg> = Vec::new();
+    left.extend(vim_seg(d));
     if let Some(m) = model(d) {
-        left.push(paint(MODEL_C, &m));
+        left.push(seg(paint(MODEL_C, &m), 0));
     }
-    left.push(paint(SEP_C, &effort(d, home)));
+    left.push(seg(paint(SEP_C, &effort(d, home)), 6));
     if let Some(p) = context_pct(d) {
-        left.push(paint(CTX_C, &format!("󰍛 {}", pct(p))));
+        left.push(seg(paint(level_color(p, CTX_C), &format!("󰍛 {}", pct(p))), 0));
     }
-    left.push(paint(GIT_C, &format!(" {}", git_branch(&cwd).as_deref().unwrap_or("no git"))));
-    left.push(if in_workflow(&cwd, home) {
-        paint(WF_C, "󰄬 workflow")
-    } else {
-        paint(WF_C, "proto")
-    });
+    let mut git = format!(" {}", git_branch(&cwd).as_deref().unwrap_or("no git"));
+    if let Some(wt) = d.get("worktree").and_then(|w| w.get("name")).and_then(|n| n.as_str()) {
+        git.push_str(&format!(" ⎇ {}", wt));
+    }
+    left.push(seg(paint(GIT_C, &git), 0));
+    let wf = if in_workflow(&cwd, home) { "󰄬 workflow" } else { "proto" };
+    left.push(seg(paint(WF_C, wf), 7));
+    left.extend(cost_segs(d));
 
     let (s, w) = usage(d, home);
-    let mut right: Vec<String> = Vec::new();
-    if let Some(s) = s {
-        right.push(usage_seg("󰔟", &s, now, SESS_C));
-    }
-    if let Some(w) = w {
-        right.push(usage_seg("󰃭", &w, now, MODEL_C));
+    let mut right: Vec<Seg> = Vec::new();
+    for (win, icon, base, prio) in [(s, "󰔟", SESS_C, 0u8), (w, "󰃭", MODEL_C, 5u8)] {
+        if let Some(win) = win {
+            let (main, reset) = usage_segs(icon, &win, now, base);
+            right.push(seg(main, prio));
+            if let Some(r) = reset {
+                right.push(Seg { text: r, prio: 9, glue: true });
+            }
+        }
     }
 
-    let l = left.join(&sep);
-    let r = right.join(&sep);
+    if let Some(w) = width {
+        fit(&mut left, &mut right, &sep, w.saturating_sub(40));
+    }
+    let l = join(&left, &sep);
+    let r = join(&right, &sep);
     if r.is_empty() {
         return l;
     }
     let gap = match width {
-        Some(w) => {
-            let budget = w.saturating_sub(40);
-            budget.saturating_sub(strip_ansi_width(&l) + strip_ansi_width(&r)).max(2)
-        }
+        Some(w) => w
+            .saturating_sub(40)
+            .saturating_sub(strip_ansi_width(&l) + strip_ansi_width(&r))
+            .max(2),
         None => 2,
     };
     format!("{}{}{}", l, " ".repeat(gap), r)
@@ -367,5 +457,70 @@ mod tests {
         assert_eq!(context_pct(&d), Some(25.0));
         assert_eq!(context_pct(&json!({"context_window": {"used_percentage": 12}})), Some(12.0));
         assert_eq!(context_pct(&json!({})), None);
+    }
+
+    fn plain(s: &str) -> String {
+        let mut o = String::new();
+        let mut esc = false;
+        for c in s.chars() {
+            match (esc, c) {
+                (false, '\x1b') => esc = true,
+                (true, 'm') => esc = false,
+                (false, _) => o.push(c),
+                _ => {}
+            }
+        }
+        o
+    }
+
+    #[test]
+    fn thresholds() {
+        assert_eq!(level_color(69.9, CTX_C), CTX_C);
+        assert_eq!(level_color(70.0, CTX_C), WARN_C);
+        assert_eq!(level_color(89.9, CTX_C), WARN_C);
+        assert_eq!(level_color(90.0, CTX_C), CRIT_C);
+    }
+
+    #[test]
+    fn cost_and_lines() {
+        let d = json!({"cost": {"total_cost_usd": 1.4166, "total_lines_added": 120, "total_lines_removed": 34}});
+        let t: Vec<String> = cost_segs(&d).iter().map(|s| plain(&s.text)).collect();
+        assert_eq!(t, vec!["$1.42", "+120 -34"]);
+        assert!(cost_segs(&json!({"cost": {"total_cost_usd": 0, "total_lines_added": 0}})).is_empty());
+        assert!(cost_segs(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn vim_and_worktree() {
+        assert_eq!(plain(&vim_seg(&json!({"vim": {"mode": "normal"}})).unwrap().text), "NORMAL");
+        assert!(vim_seg(&json!({})).is_none());
+        let d = json!({"model": "M", "worktree": {"name": "feat-x"}, "workspace": {"current_dir": "/"}});
+        assert!(plain(&render(&d, Path::new("/nonexistent"), 0, None)).contains("⎇ feat-x"));
+    }
+
+    #[test]
+    fn narrow_drop_order() {
+        let d = json!({
+            "model": "M", "effort": {"level": "high"}, "context_window": {"used_percentage": 10},
+            "cost": {"total_cost_usd": 2.0}, "workspace": {"current_dir": "/"},
+            "rate_limits": {"five_hour": {"used_percentage": 5, "resets_at": 4000},
+                            "seven_day": {"used_percentage": 6, "resets_at": 400000}}
+        });
+        let home = Path::new("/nonexistent");
+        let wide = plain(&render(&d, home, 0, Some(300)));
+        for k in ["high", "proto", "$2.00", "1h6m", "4d15h6m", "6.0%"] {
+            assert!(wide.contains(k), "wide missing {k}: {wide}");
+        }
+        // Tight: resets go first, then cost, workflow, effort, 7d; model/ctx/branch/5h% stay.
+        let tight = plain(&render(&d, home, 0, Some(40 + 38)));
+        for gone in ["1h6m", "4d15h6m", "$2.00"] {
+            assert!(!tight.contains(gone), "tight still has {gone}: {tight}");
+        }
+        for kept in ["M", "10.0%", "no git", "5.0%"] {
+            assert!(tight.contains(kept), "tight lost {kept}: {tight}");
+        }
+        let tiny = plain(&render(&d, home, 0, Some(40)));
+        assert!(!tiny.contains("high") && !tiny.contains("proto") && !tiny.contains("6.0%"));
+        assert!(tiny.contains("5.0%") && tiny.contains("no git"));
     }
 }

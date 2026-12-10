@@ -17,10 +17,17 @@ Opus 5.5 | high | 󰍛 23.4% |  main | 󰄬 workflow          󰔟 34.0% 2h14m |
 | Context | `context_window.used_percentage`, else computed from `current_usage` / `context_window_size` |
 | Git branch | read from `.git/HEAD` (worktrees and detached HEAD supported), `no git` outside a repo |
 | Workflow | `󰄬 workflow` if a `.ai/` directory exists at or above the cwd (below `$HOME`), else `proto` |
+| Cost / lines | `cost.total_cost_usd` (`$1.42`) and `+added -removed` lines; omitted when zero |
+| Worktree | `⎇ <name>` appended to the branch when `worktree.name` is set |
+| Vim mode | `NORMAL` / `INSERT` when `vim.mode` is set |
 | 5h / 7d usage | `rate_limits.five_hour` / `seven_day` (percent and time until reset); omitted if absent |
+
+Context and usage percentages turn yellow at 70% and red at 90%.
 
 Missing fields drop their segment. Invalid input prints `ccline: no data`. The exit code is always 0.
 The right-hand usage group is pushed to the right edge, using `COLUMNS` or the tty width minus 40.
+When that budget is too small, segments are dropped in this order until the line fits: reset timers, cost and
+lines, workflow, effort, vim mode, 7d usage. Model, context, branch and 5h usage are always kept.
 
 ## Install
 
