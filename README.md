@@ -33,6 +33,12 @@ The right-hand usage group is pushed to the right edge, using `COLUMNS` or the t
 When that budget is too small, segments are dropped in this order until the line fits: reset timers, cost and
 lines, workflow, effort, vim mode, 7d usage. Model, context, branch and 5h usage are always kept.
 
+## Performance
+
+About 3 ms per render on an M-series Mac. Almost all of that is the OS starting a process: an empty Rust
+program takes the same time, and the rendering itself (JSON parse, branch lookup, formatting) is well under
+0.1 ms. Reproduce with `python3 bench/bench.py` after building.
+
 ## Install
 
 ```sh
