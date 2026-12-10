@@ -195,25 +195,13 @@ fn window(v: Option<&Value>, pct_keys: &[&str], reset_keys: &[&str]) -> Option<W
     Some(Window { pct, reset })
 }
 
-fn usage(d: &Value, home: &Path) -> (Option<Window>, Option<Window>) {
+fn usage(d: &Value) -> (Option<Window>, Option<Window>) {
     let rl = d.get("rate_limits").filter(|v| v.is_object());
-    let keys = (&["used_percentage", "utilization"][..], &["resets_at"][..]);
-    let s = window(rl.and_then(|r| r.get("five_hour")), keys.0, keys.1);
-    let w = window(rl.and_then(|r| r.get("seven_day")), keys.0, keys.1);
-    if s.is_some() || w.is_some() {
-        return (s, w);
-    }
-    // Fallback: read-only peek at ccstatusline's cache (no network, ever).
-    let c = std::fs::read(home.join(".cache/ccstatusline/usage.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
-    match c {
-        Some(c) => (
-            window(Some(&c), &["sessionUsage"], &["sessionResetAt"]),
-            window(Some(&c), &["weeklyUsage"], &["weeklyResetAt"]),
-        ),
-        None => (None, None),
-    }
+    let (pct_keys, reset_keys) = (&["used_percentage", "utilization"][..], &["resets_at"][..]);
+    (
+        window(rl.and_then(|r| r.get("five_hour")), pct_keys, reset_keys),
+        window(rl.and_then(|r| r.get("seven_day")), pct_keys, reset_keys),
+    )
 }
 
 fn usage_segs(icon: &str, w: &Window, now: i64, base: (u8, u8, u8)) -> (String, Option<String>) {
@@ -366,7 +354,7 @@ fn render(d: &Value, home: &Path, now: i64, width: Option<usize>) -> String {
     left.push(seg(paint(WF_C, wf), 7));
     left.extend(cost_segs(d));
 
-    let (s, w) = usage(d, home);
+    let (s, w) = usage(d);
     let mut right: Vec<Seg> = Vec::new();
     for (win, icon, base, prio) in [(s, "󰔟", SESS_C, 0u8), (w, "󰃭", MODEL_C, 5u8)] {
         if let Some(win) = win {

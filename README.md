@@ -16,7 +16,7 @@ Opus 5.5 | high | 󰍛 23.4% |  main | 󰄬 workflow          󰔟 34.0% 2h14m |
 | Effort | `effort.level`, else `effortLevel` in `~/.claude/settings.json`, else `default` |
 | Context | `context_window.used_percentage`, else computed from `current_usage` / `context_window_size` |
 | Git branch | read from `.git/HEAD` (worktrees and detached HEAD supported), `no git` outside a repo |
-| Workflow | `󰄬 workflow` if a `.ai/` directory exists at or above the cwd (below `$HOME`), else `proto` |
+| Workflow | `󰄬 workflow` if a `.ai/` directory exists at or above the cwd (below `$HOME`), else `proto` (a personal project convention; ignore it if you don't use one) |
 | Cost / lines | `cost.total_cost_usd` (`$1.42`) and `+added -removed` lines; omitted when zero |
 | Worktree | `⎇ <name>` appended to the branch when `worktree.name` is set |
 | Vim mode | `NORMAL` / `INSERT` when `vim.mode` is set |
@@ -55,3 +55,7 @@ echo '{"model":"Opus 5.5","workspace":{"current_dir":"."}}' | cargo run -q
 ```
 
 Colors are the Nord constants at the top of `src/main.rs`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
