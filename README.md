@@ -21,6 +21,7 @@ Opus 5.5 | high | 󰍛 23.4% |  main | 󰄬 workflow          󰔟 34.0% 2h14m |
 | Context | `context_window.used_percentage`, else computed from `current_usage` / `context_window_size` |
 | Git branch | read from `.git/HEAD` (worktrees and detached HEAD supported), `no git` outside a repo |
 | Workflow | `󰄬 workflow` if a `.ai/` directory exists at or above the cwd (below `$HOME`), else `proto` (a personal project convention; ignore it if you don't use one) |
+| Session links | Other Claude sessions this one messaged (`→name`), got messages from (`←name`) or both (`⇄name`) in the last 30 minutes, with a dot: `●` busy, `◐` waiting, `○` idle, none if not running. Read from the transcript and `~/.claude/sessions`; hidden when there are none |
 | Cost / lines | `cost.total_cost_usd` (`$1.42`) and `+added -removed` lines; omitted when zero |
 | Worktree | `⎇ <name>` appended to the branch when `worktree.name` is set |
 | Vim mode | `NORMAL` / `INSERT` when `vim.mode` is set |
@@ -31,13 +32,15 @@ Context and usage percentages turn yellow at 70% and red at 90%.
 Missing fields drop their segment. Invalid input prints `ccblip: no data`. The exit code is always 0.
 The right-hand usage group is pushed to the right edge, using `COLUMNS` or the tty width minus 40.
 When that budget is too small, segments are dropped in this order until the line fits: reset timers, cost and
-lines, workflow, effort, vim mode, 7d usage. Model, context, branch and 5h usage are always kept.
+lines, workflow and session links, effort, vim mode, 7d usage. Model, context, branch and 5h usage are always kept.
 
 ## Performance
 
 About 3 ms per render on an M-series Mac. Almost all of that is the OS starting a process: an empty Rust
 program takes the same time, and the rendering itself (JSON parse, branch lookup, formatting) is well under
-0.1 ms. Reproduce with `python3 bench/bench.py` after building.
+0.1 ms. Session links add about 0.1 ms per render: the transcript is scanned incrementally and
+remembered in `~/.cache/ccblip/`, so only the first render of a session reads it (a few ms per 5 MB, capped to
+the last 32 MB). Reproduce with `python3 bench/bench.py` after building.
 
 ## Install
 

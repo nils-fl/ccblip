@@ -1,6 +1,8 @@
 //! ccblip: fast, dependency-light Claude Code status line.
 //! Reads the status JSON on stdin, prints one line. No subprocesses, no network.
 
+mod peers;
+
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -352,6 +354,9 @@ fn render(d: &Value, home: &Path, now: i64, width: Option<usize>) -> String {
     left.push(seg(paint(GIT_C, &git), 0));
     let wf = if in_workflow(&cwd, home) { "󰄬 workflow" } else { "proto" };
     left.push(seg(paint(WF_C, wf), 7));
+    if let Some(text) = peers::peers_seg(d, home, now) {
+        left.push(seg(text, 7));
+    }
     left.extend(cost_segs(d));
 
     let (s, w) = usage(d);
@@ -390,10 +395,16 @@ fn main() {
     let out = match serde_json::from_slice::<Value>(&buf) {
         Ok(d) if d.is_object() => {
             let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
+            // CCBLIP_NOW lets tests replay old transcripts.
+            let now = std::env::var("CCBLIP_NOW")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or_else(|| {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs() as i64)
+                        .unwrap_or(0)
+                });
             render(&d, &home, now, term_width())
         }
         _ => "\x1b[2mccblip: no data\x1b[0m".to_string(),
