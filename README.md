@@ -1,4 +1,4 @@
-# ccline
+# ccblip
 
 A fast, native status line for [Claude Code](https://claude.com/claude-code). It reads the status JSON
 Claude Code sends on stdin and prints one colored line. It spawns no subprocesses and makes no network calls
@@ -24,7 +24,7 @@ Opus 5.5 | high | 󰍛 23.4% |  main | 󰄬 workflow          󰔟 34.0% 2h14m |
 
 Context and usage percentages turn yellow at 70% and red at 90%.
 
-Missing fields drop their segment. Invalid input prints `ccline: no data`. The exit code is always 0.
+Missing fields drop their segment. Invalid input prints `ccblip: no data`. The exit code is always 0.
 The right-hand usage group is pushed to the right edge, using `COLUMNS` or the tty width minus 40.
 When that budget is too small, segments are dropped in this order until the line fits: reset timers, cost and
 lines, workflow, effort, vim mode, 7d usage. Model, context, branch and 5h usage are always kept.
@@ -33,7 +33,7 @@ lines, workflow, effort, vim mode, 7d usage. Model, context, branch and 5h usage
 
 ```sh
 cargo build --release
-cp target/release/ccline ~/.local/bin/
+cp target/release/ccblip ~/.local/bin/
 ```
 
 In `~/.claude/settings.json`:
@@ -41,7 +41,7 @@ In `~/.claude/settings.json`:
 ```json
 "statusLine": {
   "type": "command",
-  "command": "/Users/you/.local/bin/ccline",
+  "command": "/Users/you/.local/bin/ccblip",
   "padding": 0,
   "refreshInterval": 10
 }

@@ -1,4 +1,4 @@
-//! ccline: fast, dependency-light Claude Code status line.
+//! ccblip: fast, dependency-light Claude Code status line.
 //! Reads the status JSON on stdin, prints one line. No subprocesses, no network.
 
 use serde_json::Value;
@@ -396,7 +396,7 @@ fn main() {
                 .unwrap_or(0);
             render(&d, &home, now, term_width())
         }
-        _ => "\x1b[2mccline: no data\x1b[0m".to_string(),
+        _ => "\x1b[2mccblip: no data\x1b[0m".to_string(),
     };
     let _ = writeln!(std::io::stdout(), "{}", out);
 }

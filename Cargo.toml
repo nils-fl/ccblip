@@ -1,10 +1,10 @@
 [package]
-name = "ccline"
+name = "ccblip"
 version = "0.1.0"
 edition = "2021"
 description = "Fast native status line for Claude Code: no subprocesses, no network"
 license = "MIT"
-repository = "https://github.com/nils-fl/ccline"
+repository = "https://github.com/nils-fl/ccblip"
 
 [dependencies]
 serde_json = "1"
